@@ -163,6 +163,41 @@
             margin-bottom: 0.3rem;
         }
 
+        /* Currency Selector */
+        .currency-selector {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .currency-btn {
+            padding: 0.4rem 0.9rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            color: white;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .currency-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+
+        .currency-btn.active {
+            background: linear-gradient(135deg, #f7931a 0%, #ffb84d 100%);
+            border-color: #f7931a;
+            box-shadow: 0 4px 15px rgba(247, 147, 26, 0.4);
+        }
+
         .bitcoin-update {
             font-size: 0.7rem;
             opacity: 0.6;
@@ -235,7 +270,17 @@
                 <div class="bitcoin-icon">₿</div>
                 <div class="bitcoin-title">BITCOIN</div>
             </div>
-            <div class="bitcoin-label">Preço atual (USD)</div>
+
+            <!-- Currency Selector -->
+            <div class="currency-selector">
+                <button class="currency-btn active" data-currency="USD" data-symbol="$">USD</button>
+                <button class="currency-btn" data-currency="EUR" data-symbol="€">EUR</button>
+                <button class="currency-btn" data-currency="GBP" data-symbol="£">GBP</button>
+                <button class="currency-btn" data-currency="BRL" data-symbol="R$">BRL</button>
+                <button class="currency-btn" data-currency="JPY" data-symbol="¥">JPY</button>
+            </div>
+
+            <div class="bitcoin-label" id="currencyLabel">Preço atual (USD)</div>
             <div class="bitcoin-price" id="bitcoinPrice">
                 <span class="loading-pulse">Carregando...</span>
             </div>
@@ -381,20 +426,51 @@
             canvas.height = window.innerHeight;
         });
 
-        // Bitcoin Price Fetcher
+        // Bitcoin Price Fetcher with Currency Support
+        let currentCurrency = 'USD';
+        let currentSymbol = '$';
+
+        // Taxas de conversão aproximadas (atualizadas periodicamente)
+        const conversionRates = {
+            'USD': 1,
+            'EUR': 0.92,
+            'GBP': 0.79,
+            'BRL': 5.65,
+            'JPY': 149.50
+        };
+
         async function fetchBitcoinPrice() {
             try {
                 const response = await fetch('https://mempool.space/api/v1/prices');
                 const data = await response.json();
 
-                // Atualizar preço
-                const price = data.USD;
+                // Pegar preço base (USD ou qualquer moeda disponível)
+                let price;
+                if (data[currentCurrency]) {
+                    // Se a API retorna a moeda diretamente
+                    price = data[currentCurrency];
+                } else {
+                    // Converter de USD para a moeda desejada
+                    const usdPrice = data.USD;
+                    price = usdPrice * conversionRates[currentCurrency];
+                }
+
                 const priceElement = document.getElementById('bitcoinPrice');
-                const formattedPrice = new Intl.NumberFormat('en-US', {
+
+                // Configuração de formatação por moeda
+                const localeMap = {
+                    'USD': 'en-US',
+                    'EUR': 'de-DE',
+                    'GBP': 'en-GB',
+                    'BRL': 'pt-BR',
+                    'JPY': 'ja-JP'
+                };
+
+                const formattedPrice = new Intl.NumberFormat(localeMap[currentCurrency] || 'en-US', {
                     style: 'currency',
-                    currency: 'USD',
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2
+                    currency: currentCurrency,
+                    minimumFractionDigits: currentCurrency === 'JPY' ? 0 : 2,
+                    maximumFractionDigits: currentCurrency === 'JPY' ? 0 : 2
                 }).format(price);
 
                 priceElement.textContent = formattedPrice;
@@ -414,6 +490,27 @@
                 document.getElementById('lastUpdate').textContent = 'Tente novamente mais tarde';
             }
         }
+
+        // Currency Selector Logic
+        document.querySelectorAll('.currency-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                // Remove active class from all buttons
+                document.querySelectorAll('.currency-btn').forEach(b => b.classList.remove('active'));
+
+                // Add active class to clicked button
+                this.classList.add('active');
+
+                // Update current currency
+                currentCurrency = this.dataset.currency;
+                currentSymbol = this.dataset.symbol;
+
+                // Update label
+                document.getElementById('currencyLabel').textContent = `Preço atual (${currentCurrency})`;
+
+                // Fetch new price
+                fetchBitcoinPrice();
+            });
+        });
 
         // Buscar preço inicial
         setTimeout(fetchBitcoinPrice, 2500);
